@@ -819,7 +819,7 @@ def main(yr=SEASON, archive=False):
         json.dump(obj, open(path, "w"), separators=(",", ":"))
         print(f"{name}.json {os.path.getsize(path)//1024} KB", file=sys.stderr)
     home_schools(schools)
-    prerender(schools, active, starters, depth)
+    prerender(schools, active, starters, depth, pout, stats_out)
     print(f"players={len(active)} starters={len(starters)} games={len(games)}",
           file=sys.stderr)
 
@@ -899,10 +899,90 @@ def home_schools(schools):
 def slugify(name):
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", name.lower())).strip("-")
 
-def prerender(schools, active, starters, depth):
+NFL_TEAM = {
+    "ARI": "Arizona Cardinals", "ATL": "Atlanta Falcons", "BAL": "Baltimore Ravens",
+    "BUF": "Buffalo Bills", "CAR": "Carolina Panthers", "CHI": "Chicago Bears",
+    "CIN": "Cincinnati Bengals", "CLE": "Cleveland Browns", "DAL": "Dallas Cowboys",
+    "DEN": "Denver Broncos", "DET": "Detroit Lions", "GB": "Green Bay Packers",
+    "HOU": "Houston Texans", "IND": "Indianapolis Colts", "JAX": "Jacksonville Jaguars",
+    "KC": "Kansas City Chiefs", "LA": "Los Angeles Rams", "LAC": "Los Angeles Chargers",
+    "LV": "Las Vegas Raiders", "MIA": "Miami Dolphins", "MIN": "Minnesota Vikings",
+    "NE": "New England Patriots", "NO": "New Orleans Saints", "NYG": "New York Giants",
+    "NYJ": "New York Jets", "PHI": "Philadelphia Eagles", "PIT": "Pittsburgh Steelers",
+    "SEA": "Seattle Seahawks", "SF": "San Francisco 49ers", "TB": "Tampa Bay Buccaneers",
+    "TEN": "Tennessee Titans", "WAS": "Washington Commanders",
+}
+
+# Schools with this many NFL players or fewer get noindex and stay out of the
+# sitemap. A page that lists one or two names gives a searcher little, and a
+# large set of near-empty pages can pull down how Google rates the whole site.
+THIN_PAGE = 2
+
+def stat_line(pos, s):
+    """The season stats that matter for his position, in plain words. Empty if none."""
+    g = lambda k: s.get(k, 0)
+    n = lambda v: f"{v:,.1f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v):,}"
+    q = lambda v, one, many: f"{n(v)} {one if v == 1 else many}"
+    parts = []
+    if pos == "QB" or g("att") >= 20:
+        if g("att"):
+            parts += [f"{n(g('cmp'))} of {n(g('att'))} passing", f"{n(g('py'))} yards",
+                      f"{n(g('ptd'))} TD", f"{n(g('int'))} INT"]
+        if g("ry") >= 50:
+            parts.append(f"{n(g('ry'))} rushing yards")
+    elif pos in ("RB", "FB") or g("car") >= 20:
+        if g("car"):
+            parts += [q(g("car"), "carry", "carries"), f"{n(g('ry'))} yards", f"{n(g('rtd'))} TD"]
+        if g("rec"):
+            parts.append(q(g("rec"), "catch", "catches") + f" for {n(g('recy'))} yards")
+    elif pos in ("WR", "TE") or g("rec") >= 5:
+        if g("rec"):
+            parts += [q(g("rec"), "catch", "catches"), f"{n(g('recy'))} yards", f"{n(g('rectd'))} TD"]
+    elif pos == "K":
+        if g("fga"):
+            parts.append(f"{n(g('fgm'))} of {n(g('fga'))} field goals")
+    else:
+        tk = g("tk") + g("ast")
+        if tk:
+            parts.append(q(tk, "tackle", "tackles"))
+        if g("sk"):
+            parts.append(q(g("sk"), "sack", "sacks"))
+        if g("dint"):
+            parts.append(f"{n(g('dint'))} INT")
+        if g("pd") and not g("dint"):
+            parts.append(q(g("pd"), "pass defended", "passes defended"))
+    return ", ".join(parts)
+
+def player_detail(pid, p, row, st, starters, depth):
+    """One line about a player: role, games, stats and how he came into the league."""
+    bits = [p["pos"]]
+    if pid in depth:
+        bits.append(f"{depth[pid][2]}{depth[pid][1]} on the depth chart")
+    if pid in starters:
+        bits.append("season starter")
+    status = {"RES": "injured reserve", "DEV": "practice squad",
+              "INA": "inactive", "TRT": "returning"}.get(p["status"])
+    if status:
+        bits.append(status)
+    gp, gs = len(row.get("pw", [])), len(row.get("gs", []))
+    if gp:
+        bits.append(f"{gp} game{'s' * (gp != 1)}" + (f", {gs} start{'s' * (gs != 1)}" if gs else ""))
+    line = ", ".join(bits)
+    stats = stat_line(p["pos"], st.get("s", {})) if st else ""
+    if stats:
+        line += f". {stats}"
+    if row.get("dr"):
+        line += f". Drafted {row['dy']}, round {row['dr']}, pick {row['dp']}"
+    elif row.get("ey"):
+        line += f". Undrafted, entered the league in {row['ey']}"
+    return line + "."
+
+def prerender(schools, active, starters, depth, pout, stats_out):
     """Static, crawlable page per school + sitemap. Targets searches like
     'georgia players in the NFL'. The app page stays the product; these
-    pages exist for search engines and deep links."""
+    pages exist for search engines and deep links. Each page groups the
+    players by NFL team with their season stats, and opens with a summary
+    written from the data, so it answers the search on its own."""
     import datetime, html, urllib.parse
     sdir = os.path.join(OUT, "..", "s")
     os.makedirs(sdir, exist_ok=True)
@@ -911,6 +991,11 @@ def prerender(schools, active, starters, depth):
     for pid, p in active.items():
         for i, c in enumerate(p["colleges"]):
             by_school[c]["primary" if i == 0 else "also"].append((pid, p))
+    try:
+        last_count = {s["name"]: s["count"] for s in
+                      json.load(open(os.path.join(ARCHIVE, str(SEASON - 1), "schools.json")))}
+    except OSError:
+        last_count = {}
     urls = [f"{DOMAIN}/"]
     # Page fingerprints for the sitemap. The build date is stripped so a rebuild with
     # no new data doesn't count as a change.
@@ -932,6 +1017,7 @@ def prerender(schools, active, starters, depth):
             return [n for n in group if n != name]
         i = group.index(name)
         return [group[(i + d) % len(group)] for d in (-4, -3, -2, -1, 1, 2, 3, 4)]
+    n_thin = 0
     for s in schools:
         # Every school with an NFL player gets a page, including one-player
         # schools. Small schools are where search impressions showed up first.
@@ -943,24 +1029,59 @@ def prerender(schools, active, starters, depth):
         slug = slugify(name)
         e = html.escape
         alias = ", ".join(s.get("alias", [])[:3])
+        detail = lambda pid, p: e(player_detail(pid, p, pout.get(pid, {}), stats_out.get(pid),
+                                                starters, depth))
+        team_name = lambda t: NFL_TEAM.get(t, t)
+        # Players who finished here, grouped by NFL team: biggest groups first, then
+        # by name. Within a team, active players and starters come first.
+        by_team = defaultdict(list)
+        for pid, p in by_school[name]["primary"]:
+            by_team[p["team"]].append((pid, p))
         rows = []
-        for pid, p in sorted(by_school[name]["primary"],
-                             key=lambda x: (x[1]["status"] != "ACT", x[1]["name"])):
-            role = f'{p["pos"]}, {p["team"]}'
-            extra = []
-            if pid in depth:
-                extra.append(depth[pid][2] + str(depth[pid][1]))
-            if pid in starters:
-                extra.append("starter")
-            if p["status"] != "ACT":
-                extra.append({"RES": "IR", "DEV": "practice squad",
-                              "INA": "inactive", "TRT": "returning"}.get(p["status"], ""))
-            rows.append(f"<li><strong>{e(p['name'])}</strong> ({e(role)}"
-                        f"{', ' + e(', '.join(x for x in extra if x)) if any(extra) else ''})</li>")
-        also = [f"<li><strong>{e(p['name'])}</strong> ({e(p['pos'])}, {e(p['team'])}), "
-                f"finished at {e(p['colleges'][0])}</li>"
+        for t in sorted(by_team, key=lambda t: (-len(by_team[t]), team_name(t))):
+            ps = sorted(by_team[t], key=lambda x: (x[1]["status"] != "ACT", x[0] not in starters, x[1]["name"]))
+            rows.append(f"<h3>{e(team_name(t))} ({len(ps)})</h3><ul>"
+                        + "".join(f"<li><strong>{e(p['name'])}</strong>: {detail(pid, p)}</li>" for pid, p in ps)
+                        + "</ul>")
+        also = [f"<li><strong>{e(p['name'])}</strong>, {e(team_name(p['team']))}, "
+                f"finished at {e(p['colleges'][0])}: {detail(pid, p)}</li>"
                 for pid, p in sorted(by_school[name]["also"], key=lambda x: x[1]["name"])]
         nc = name == NO_COLLEGE
+        thin = n <= THIN_PAGE and not nc
+        # A summary written from the data: teams, starters, change from last
+        # season, draft picks and the season leaders among this school's players.
+        everyone = by_school[name]["primary"] + by_school[name]["also"]
+        n_teams = len({p["team"] for _, p in everyone})
+        n_start = sum(1 for pid, _ in everyone if pid in starters)
+        summary = []
+        if n > 1:
+            summary.append(f"They are spread across {n_teams} NFL teams"
+                           + (f", and {n_start} of them {'is a season starter' if n_start == 1 else 'are season starters'}." if n_start else "."))
+        prev = last_count.get(name)
+        if prev and not nc:
+            summary.append(f"That is {'up' if n > prev else 'down'} from {prev} in {SEASON - 1}."
+                           if n != prev else f"That is the same number as in {SEASON - 1}.")
+        rd1 = sum(1 for pid, _ in everyone if pout.get(pid, {}).get("dr") == 1)
+        undrafted = sum(1 for pid, _ in everyone if pid in pout and not pout[pid].get("dr"))
+        if n > 1 and (rd1 or undrafted):
+            summary.append(" and ".join(x for x in (
+                f"{rd1} {'was a first-round pick' if rd1 == 1 else 'were first-round picks'}" if rd1 else "",
+                f"{undrafted} {'was' if undrafted == 1 else 'were'} undrafted" if undrafted else "") if x)
+                .capitalize() + ".")
+        leaders = []
+        for key, label, pick in (("py", "passing yards", lambda s: s.get("py", 0)),
+                                 ("ry", "rushing yards", lambda s: s.get("ry", 0)),
+                                 ("recy", "receiving yards", lambda s: s.get("recy", 0)),
+                                 ("tk", "tackles", lambda s: s.get("tk", 0) + s.get("ast", 0)),
+                                 ("sk", "sacks", lambda s: s.get("sk", 0))):
+            best = max(((pick(stats_out[pid]["s"]), p["name"], p["team"]) for pid, p in everyone
+                        if pid in stats_out), default=None)
+            if best and best[0] >= {"sk": 2, "tk": 20}.get(key, 100):
+                v = best[0]
+                v = f"{v:,.1f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v):,}"
+                leaders.append(f"{best[1]} ({team_name(best[2])}) with {v} {label}")
+        if leaders and n > 1:
+            summary.append("Season leaders among them: " + "; ".join(leaders) + ".")
         team = f"{name} {MASCOT[name]}" if name in MASCOT else None
         title = (f"NFL players who didn't play college football ({SEASON})" if nc
                  else f"{team} in the NFL: all {n} players ({SEASON})" if team and n > 1
@@ -971,8 +1092,8 @@ def prerender(schools, active, starters, depth):
                 f"International Pathway players: teams, positions and depth chart spots. Updated daily."
                 if nc else
                 f"All {n} {name}{' (' + alias + ')' if alias else ''} "
-                f"players in the NFL in {SEASON}: current teams, positions, depth chart spots, "
-                f"and who transferred in or out. Updated daily." if n > 1 else
+                f"players in the NFL in {SEASON}, grouped by NFL team, with season stats, "
+                f"starts, draft round and depth chart spots. Updated daily." if n > 1 else
                 (lambda p: f"{p['name']} ({p['pos']}, {p['team']}) is the only "
                  f"{name} player in the NFL in {SEASON}. Team, position and depth chart spot, "
                  f"updated daily." if p else f"The {name} player in the NFL in {SEASON}. Updated daily.")(
@@ -985,6 +1106,7 @@ def prerender(schools, active, starters, depth):
                  f"in the NFL in {SEASON}, including practice squads and injured reserve.\n"
                  f"Finished their college career at {e(name)}: <strong>{s['primary']}</strong>.\n"
                  f"Updated {today} from NFL roster data.")
+        summary_html = f"<p>{e(' '.join(summary))}</p>" if summary else ""
         # Links into the app open with this school added to the visitor's list, and
         # each is a named GoatCounter click event (no cookies).
         app = "/?add=" + urllib.parse.quote(name, safe="")
@@ -999,12 +1121,13 @@ def prerender(schools, active, starters, depth):
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>{e(title)} - CFB Sundays</title>
 <meta name="description" content="{e(desc)}">
+{'<meta name="robots" content="noindex,follow">' if thin else ''}
 <link rel="canonical" href="{DOMAIN}/s/{slug}.html">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(desc)}">
 <style>body{{font:16px/1.6 system-ui,sans-serif;max-width:680px;margin:0 auto;padding:0 16px 32px;color:#0c1526;background:#e4e9f0}}
 @media(prefers-color-scheme:dark){{body{{color:#e7edf8;background:#090f1d}}a{{color:#6f9bff}}}}
-a{{color:#1546b8;text-underline-offset:3px}}li{{margin:4px 0}}
+a{{color:#1546b8;text-underline-offset:3px}}li{{margin:4px 0}}h3{{font-size:17px;margin:20px 0 4px}}ul{{margin-top:4px}}
 header{{margin:0 -16px 16px;padding:14px 16px;background:#1546b8;border-bottom:3px solid #ffc629}}
 header a{{color:#fff;font-weight:700}}
 .cta{{display:inline-block;padding:10px 14px;background:#ffc629;color:#1b1400;font-weight:700;text-decoration:none;border-radius:3px}}
@@ -1013,8 +1136,9 @@ h1{{font-style:oblique 9deg;text-transform:uppercase;line-height:1.1}}</style>
 <header><a href="{app}" rel="nofollow" {track('header')}>&larr; CFB Sundays: see these players by NFL game, live stats and rankings</a></header>
 <h1>{e(title)}</h1>
 <p>{intro}</p>
+{summary_html}
 <p><a class="cta" href="{app}" rel="nofollow" {track('top')}>{cta}</a></p>
-{'<h2>' + ('Players' if nc else 'Players who finished at ' + e(name)) + '</h2><ul>' + ''.join(rows) + '</ul>' if rows else ''}
+{'<h2>' + ('Players by NFL team' if nc else e(name) + ' players by NFL team') + '</h2>' + ''.join(rows) if rows else ''}
 {'<h2>Played at ' + e(name) + ', finished elsewhere</h2><ul>' + ''.join(also) + '</ul>' if also else ''}
 {'<h2>' + (e('More ' + conf_of[name] + ' schools') if conf_of[name] != FCS else 'More schools') + '</h2><p>' + ', '.join(f'<a href="/s/{slugify(n)}.html">{e(n)}</a>' for n in related(name)) + '</p>' if related(name) else ''}
 <p><a href="/s/">All schools with NFL players</a></p>
@@ -1024,6 +1148,9 @@ and see who is in each NFL game this week with per-game and season stats.</p>
 at least a quarter of its games. NFL data from nflverse (CC BY 4.0).</p>
 </body></html>"""
         open(os.path.join(sdir, f"{slug}.html"), "w").write(page)
+        if thin:
+            n_thin += 1
+            continue
         urls.append(f"{DOMAIN}/s/{slug}.html")
         hashes[urls[-1]] = fingerprint(page)
     # The all-schools index at /s/, grouped by conference, biggest groups first.
@@ -1091,7 +1218,8 @@ h1{{font-style:oblique 9deg;text-transform:uppercase;line-height:1.1}}</style>
         f"User-agent: Googlebot\nUser-agent: Bingbot\nAllow: /\n\n"
         f"User-agent: *\nDisallow: /data/\nDisallow: /archive/\nAllow: /\n\n"
         f"Sitemap: {DOMAIN}/sitemap.xml\n")
-    print(f"prerendered {len(urls)-2} school pages + index + sitemap", file=sys.stderr)
+    print(f"prerendered {len(urls) - 2 + n_thin} school pages + index + sitemap "
+          f"({n_thin} with {THIN_PAGE} or fewer players are noindex and left out of the sitemap)", file=sys.stderr)
 def write_season_list():
     yrs = sorted((int(d) for d in os.listdir(ARCHIVE) if d.isdigit()), reverse=True) \
         if os.path.isdir(ARCHIVE) else []
