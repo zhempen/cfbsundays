@@ -370,8 +370,8 @@ body.egg-on{overflow:hidden}
 <!--top-schools-->
 <section class="foot" style="margin:18px 0 0" aria-labelledby="topSchoolsH">
 <h2 id="topSchoolsH" style="font-size:13px;margin:0 0 4px">Colleges with the most NFL players, 2026</h2>
-<p style="margin:0"><a href="/s/alabama.html">Alabama</a> (85), <a href="/s/ohio-state.html">Ohio State</a> (79), <a href="/s/georgia.html">Georgia</a> (76), <a href="/s/lsu.html">LSU</a> (66), <a href="/s/michigan.html">Michigan</a> (64), <a href="/s/oregon.html">Oregon</a> (62), <a href="/s/notre-dame.html">Notre Dame</a> (61), <a href="/s/penn-state.html">Penn State</a> (61), <a href="/s/texas.html">Texas</a> (60), <a href="/s/oklahoma.html">Oklahoma</a> (58), <a href="/s/florida.html">Florida</a> (58), <a href="/s/auburn.html">Auburn</a> (50), <a href="/s/washington.html">Washington</a> (50), <a href="/s/miami.html">Miami</a> (49), <a href="/s/tennessee.html">Tennessee</a> (47), <a href="/s/iowa.html">Iowa</a> (47), <a href="/s/clemson.html">Clemson</a> (46), <a href="/s/texas-a-m.html">Texas A&amp;M</a> (45), <a href="/s/wisconsin.html">Wisconsin</a> (45), <a href="/s/ole-miss.html">Ole Miss</a> (45), <a href="/s/usc.html">USC</a> (42), <a href="/s/south-carolina.html">South Carolina</a> (41), <a href="/s/tcu.html">TCU</a> (35), <a href="/s/stanford.html">Stanford</a> (35), <a href="/s/ucla.html">UCLA</a> (35)</p>
-<p style="margin:6px 0 0"><a href="/s/">All 338 colleges with NFL players</a></p>
+<p style="margin:0"><a href="/s/alabama.html">Alabama</a> (81), <a href="/s/ohio-state.html">Ohio State</a> (80), <a href="/s/georgia.html">Georgia</a> (77), <a href="/s/lsu.html">LSU</a> (65), <a href="/s/michigan.html">Michigan</a> (64), <a href="/s/penn-state.html">Penn State</a> (63), <a href="/s/notre-dame.html">Notre Dame</a> (62), <a href="/s/oregon.html">Oregon</a> (62), <a href="/s/oklahoma.html">Oklahoma</a> (59), <a href="/s/texas.html">Texas</a> (59), <a href="/s/florida.html">Florida</a> (59), <a href="/s/miami.html">Miami</a> (49), <a href="/s/auburn.html">Auburn</a> (49), <a href="/s/washington.html">Washington</a> (49), <a href="/s/tennessee.html">Tennessee</a> (47), <a href="/s/ole-miss.html">Ole Miss</a> (47), <a href="/s/clemson.html">Clemson</a> (47), <a href="/s/wisconsin.html">Wisconsin</a> (46), <a href="/s/iowa.html">Iowa</a> (46), <a href="/s/texas-a-m.html">Texas A&amp;M</a> (45), <a href="/s/usc.html">USC</a> (42), <a href="/s/south-carolina.html">South Carolina</a> (41), <a href="/s/tcu.html">TCU</a> (36), <a href="/s/ucla.html">UCLA</a> (35), <a href="/s/utah.html">Utah</a> (35)</p>
+<p style="margin:6px 0 0"><a href="/s/">All 340 colleges with NFL players</a></p>
 </section>
 <!--/top-schools-->
 <p class="hint" style="margin:18px 0 0">Season: <select id="seasonSel" aria-label="Season" class="selmini"></select> Past seasons go back to 2013, the first year of snap counts.</p>
@@ -475,7 +475,7 @@ function boxLines(d){const out={};
     else if(cat.name==='rushing')Object.assign(o,{car:n(v.rushingAttempts),ry:n(v.rushingYards),rtd:n(v.rushingTouchdowns)});
     else if(cat.name==='receiving')Object.assign(o,{rec:n(v.receptions),recy:n(v.receivingYards),rectd:n(v.receivingTouchdowns)});
     else if(cat.name==='defensive')Object.assign(o,{tk:n(v.soloTackles),ast:n(v.totalTackles)-n(v.soloTackles),sk:n(v.sacks),pd:n(v.passesDefended)});
-    else if(cat.name==='interceptions')o.dint=n(v.interceptions);
+    else if(cat.name==='interceptions')Object.assign(o,{dint:n(v.interceptions),dtd:n(v.interceptionTouchdowns)});
     else if(cat.name==='kicking'){const [m,t]=(v['fieldGoalsMade/fieldGoalAttempts']||'0/0').split('/');Object.assign(o,{fgm:n(m),fga:n(t)})}
   }
   for(const o of Object.values(out))for(const k of Object.keys(o))if(!o[k]&&k!=='fgm')delete o[k];
@@ -965,6 +965,7 @@ function statLine(pid,wk,played){
     if(o.sk)parts.push(`<b>${o.sk}</b> sack${o.sk===1?'':'s'}`);
     if((o.tk||o.ast)&&!o.py&&!o.ry&&!o.recy)parts.push(`<b>${(o.tk||0)+(o.ast||0)}</b> tackle${(o.tk||0)+(o.ast||0)===1?'':'s'}`);
     if(o.dint)parts.push(`<b>${o.dint}</b> INT`);
+    if(o.dtd)parts.push(`<b>${o.dtd}</b> def TD`);
     if(o.fgm!==undefined)parts.push(`<b>${o.fgm}/${o.fga||0}</b> FG`);
     return parts.length?pre+parts.join(' · '):'';
   };
@@ -1196,6 +1197,7 @@ function fmtLine(o){
   if(o.rec||o.recy)parts.push(`${o.rec||0} rec, ${o.recy||0} yds${o.rectd?`, ${o.rectd} TD`:''}`);
   if(o.sk)parts.push(`${o.sk} sack${o.sk===1?'':'s'}`);
   if(o.dint)parts.push(`${o.dint} INT`);
+  if(o.dtd)parts.push(`${o.dtd} def TD`);
   if((o.tk||o.ast)&&!o.py&&!o.ry&&!o.recy)parts.push(`${(o.tk||0)+(o.ast||0)} tackle${(o.tk||0)+(o.ast||0)===1?'':'s'}`);
   if(o.fgm!==undefined)parts.push(`${o.fgm}/${o.fga||0} FG`);
   return parts.join(' · ');
@@ -1383,7 +1385,7 @@ const RECAP_CATS=[
   {lbl:'Receiving',v:w=>w.recy||0,tb:w=>w.rectd||0,line:w=>`${w.rec||0} rec, ${w.recy} yds${w.rectd?`, ${w.rectd} TD`:''}`},
   {lbl:'Sacks',v:w=>w.sk||0,tb:w=>(w.tk||0)+(w.ast||0),line:w=>{const t=(w.tk||0)+(w.ast||0);return `${w.sk} sack${w.sk===1?'':'s'}, ${t} tackle${t===1?'':'s'}`}},
   {lbl:'Tackles',v:w=>(w.tk||0)+(w.ast||0),tb:w=>w.sk||0,line:w=>{const t=(w.tk||0)+(w.ast||0);return `${t} tackle${t===1?'':'s'}${w.sk?`, ${w.sk} sack${w.sk===1?'':'s'}`:''}`}},
-  {lbl:'Interceptions',v:w=>w.dint||0,tb:w=>w.pd||0,line:w=>`${w.dint} INT${w.pd?`, ${w.pd} PD`:''}`},
+  {lbl:'Interceptions',v:w=>w.dint||0,tb:w=>w.pd||0,line:w=>`${w.dint} INT${w.dtd?`, ${w.dtd} TD`:''}${w.pd?`, ${w.pd} PD`:''}`},
 ];
 // position groups for the school recap; depth-chart and roster positions fold into them
 const RECAP_GROUPS=[['Quarterbacks',['QB']],['Running backs',['RB','FB','HB']],['Wide receivers',['WR']],['Tight ends',['TE']],
@@ -1397,7 +1399,7 @@ function fullLine(w,sn){
   if(n('att'))parts.push(`${n('cmp')}/${n('att')}, ${n('py')} pass yds${n('ptd')?`, ${n('ptd')} TD`:''}${n('int')?`, ${n('int')} INT`:''}`);
   if(n('car'))parts.push(`${n('car')} car, ${n('ry')} rush yds${n('rtd')?`, ${n('rtd')} TD`:''}`);
   if(n('rec')||n('recy'))parts.push(`${n('rec')} rec, ${n('recy')} yds${n('rectd')?`, ${n('rectd')} TD`:''}`);
-  const d=[],t=n('tk')+n('ast');if(t)d.push(pl(t,'tackle'));if(n('sk'))d.push(pl(n('sk'),'sack'));if(n('dint'))d.push(`${n('dint')} INT`);if(n('pd'))d.push(`${n('pd')} PD`);
+  const d=[],t=n('tk')+n('ast');if(t)d.push(pl(t,'tackle'));if(n('sk'))d.push(pl(n('sk'),'sack'));if(n('dint'))d.push(`${n('dint')} INT`);if(n('dtd'))d.push(`${n('dtd')} def TD`);if(n('pd'))d.push(`${n('pd')} PD`);
   if(d.length)parts.push(d.join(', '));
   if(n('fga'))parts.push(`${n('fgm')}/${n('fga')} FG`);if(n('xpm'))parts.push(`${n('xpm')} XP`);
   return parts.join(' \u00b7 ');
@@ -1417,7 +1419,7 @@ function recapHtml(wk){
     for(const sc of sel){
       const mine=lines.filter(l=>creditSchools(l.p).includes(sc));
       const sum=k=>mine.reduce((a,l)=>a+(l.w[k]||0),0);
-      const tds=sum('ptd')+sum('rtd')+sum('rectd');
+      const tds=sum('ptd')+sum('rtd')+sum('rectd')+sum('dtd');
       // totals list only what happened
       const parts=[[sum('py'),`${sum('py').toLocaleString()} pass yds`],[sum('ry'),`${sum('ry').toLocaleString()} rush yds`],[sum('recy'),`${sum('recy').toLocaleString()} rec yds`],
         [tds,`${tds} TD${tds===1?'':'s'}`],[sum('sk'),`${r1(sum('sk'))} sack${r1(sum('sk'))===1?'':'s'}`],[sum('dint'),`${sum('dint')} INT${sum('dint')===1?'':'s'}`]].filter(x=>x[0]).map(x=>x[1]);

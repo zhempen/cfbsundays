@@ -137,7 +137,7 @@ def espn_box(eid):
                     tot, solo = _num(v.get("totalTackles")), _num(v.get("soloTackles"))
                     line.update(tk=solo, ast=tot - solo, sk=_num(v.get("sacks")), pd=_num(v.get("passesDefended")))
                 elif name == "interceptions":
-                    line["dint"] = _num(v.get("interceptions"))
+                    line.update(dint=_num(v.get("interceptions")), dtd=_num(v.get("interceptionTouchdowns")))
                 elif name in ("kickReturns", "puntReturns"):
                     line["_rettd"] = line.get("_rettd", 0) + _num(v.get(name[:-1] + "Touchdowns"))
                 elif name == "kicking":
@@ -487,7 +487,7 @@ def main(yr=SEASON, archive=False):
         "receiving_yards": "recy", "receiving_tds": "rectd",
         "receptions": "rec", "targets": "tgt",
         "def_tackles_solo": "tk", "def_tackle_assists": "ast", "def_sacks": "sk",
-        "def_interceptions": "dint", "def_pass_defended": "pd",
+        "def_interceptions": "dint", "def_pass_defended": "pd", "def_tds": "dtd",
         "fg_made": "fgm", "fg_att": "fga", "pat_made": "xpm",
         "fantasy_points_ppr": "fp", "fantasy_points": "fs",
     }
@@ -949,6 +949,8 @@ def stat_line(pos, s):
             parts.append(q(g("sk"), "sack", "sacks"))
         if g("dint"):
             parts.append(f"{n(g('dint'))} INT")
+        if g("dtd"):
+            parts.append(f"{n(g('dtd'))} defensive TD")
         if g("pd") and not g("dint"):
             parts.append(q(g("pd"), "pass defended", "passes defended"))
     return ", ".join(parts)
