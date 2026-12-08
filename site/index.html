@@ -476,6 +476,7 @@ function boxLines(d){const out={};
     else if(cat.name==='receiving')Object.assign(o,{rec:n(v.receptions),recy:n(v.receivingYards),rectd:n(v.receivingTouchdowns)});
     else if(cat.name==='defensive')Object.assign(o,{tk:n(v.soloTackles),ast:n(v.totalTackles)-n(v.soloTackles),sk:n(v.sacks),pd:n(v.passesDefended)});
     else if(cat.name==='interceptions')Object.assign(o,{dint:n(v.interceptions),dtd:n(v.interceptionTouchdowns)});
+    else if(cat.name==='kickReturns'||cat.name==='puntReturns')o.sttd=(o.sttd||0)+n(v[cat.name.slice(0,-1)+'Touchdowns']);
     else if(cat.name==='kicking'){const [m,t]=(v['fieldGoalsMade/fieldGoalAttempts']||'0/0').split('/');Object.assign(o,{fgm:n(m),fga:n(t)})}
   }
   for(const o of Object.values(out))for(const k of Object.keys(o))if(!o[k]&&k!=='fgm')delete o[k];
@@ -954,6 +955,8 @@ function weekView(){
 function fmtDate(d){const dt=new Date(d+'T12:00:00');return dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
 function fmtTime(t){if(!t)return'';const[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';return`${((h+11)%12)+1}:${String(m).padStart(2,'0')} ${ap}`}
 
+// touchdowns outside passing, rushing and receiving
+const TD_EXTRA=[['dtd','def TD'],['sttd','return TD'],['frtd','fumble rec TD']];
 function statLine(pid,wk,played){
   const lv=!played&&LIVE_LINES[pid]&&LIVE_LINES[pid].wk===wk?LIVE_LINES[pid].line:null;
   const st=STATS[pid]||(lv?{w:{},s:null,g:0}:null);if(!st)return'';
@@ -965,7 +968,7 @@ function statLine(pid,wk,played){
     if(o.sk)parts.push(`<b>${o.sk}</b> sack${o.sk===1?'':'s'}`);
     if((o.tk||o.ast)&&!o.py&&!o.ry&&!o.recy)parts.push(`<b>${(o.tk||0)+(o.ast||0)}</b> tackle${(o.tk||0)+(o.ast||0)===1?'':'s'}`);
     if(o.dint)parts.push(`<b>${o.dint}</b> INT`);
-    if(o.dtd)parts.push(`<b>${o.dtd}</b> def TD`);
+    for(const [k,l] of TD_EXTRA)if(o[k])parts.push(`<b>${o[k]}</b> ${l}`);
     if(o.fgm!==undefined)parts.push(`<b>${o.fgm}/${o.fga||0}</b> FG`);
     return parts.length?pre+parts.join(' · '):'';
   };
@@ -1197,7 +1200,7 @@ function fmtLine(o){
   if(o.rec||o.recy)parts.push(`${o.rec||0} rec, ${o.recy||0} yds${o.rectd?`, ${o.rectd} TD`:''}`);
   if(o.sk)parts.push(`${o.sk} sack${o.sk===1?'':'s'}`);
   if(o.dint)parts.push(`${o.dint} INT`);
-  if(o.dtd)parts.push(`${o.dtd} def TD`);
+  for(const [k,l] of TD_EXTRA)if(o[k])parts.push(`${o[k]} ${l}`);
   if((o.tk||o.ast)&&!o.py&&!o.ry&&!o.recy)parts.push(`${(o.tk||0)+(o.ast||0)} tackle${(o.tk||0)+(o.ast||0)===1?'':'s'}`);
   if(o.fgm!==undefined)parts.push(`${o.fgm}/${o.fga||0} FG`);
   return parts.join(' · ');
@@ -1399,8 +1402,9 @@ function fullLine(w,sn){
   if(n('att'))parts.push(`${n('cmp')}/${n('att')}, ${n('py')} pass yds${n('ptd')?`, ${n('ptd')} TD`:''}${n('int')?`, ${n('int')} INT`:''}`);
   if(n('car'))parts.push(`${n('car')} car, ${n('ry')} rush yds${n('rtd')?`, ${n('rtd')} TD`:''}`);
   if(n('rec')||n('recy'))parts.push(`${n('rec')} rec, ${n('recy')} yds${n('rectd')?`, ${n('rectd')} TD`:''}`);
-  const d=[],t=n('tk')+n('ast');if(t)d.push(pl(t,'tackle'));if(n('sk'))d.push(pl(n('sk'),'sack'));if(n('dint'))d.push(`${n('dint')} INT`);if(n('dtd'))d.push(`${n('dtd')} def TD`);if(n('pd'))d.push(`${n('pd')} PD`);
+  const d=[],t=n('tk')+n('ast');if(t)d.push(pl(t,'tackle'));if(n('sk'))d.push(pl(n('sk'),'sack'));if(n('dint'))d.push(`${n('dint')} INT`);if(n('pd'))d.push(`${n('pd')} PD`);
   if(d.length)parts.push(d.join(', '));
+  const x=TD_EXTRA.filter(([k])=>n(k)).map(([k,l])=>`${n(k)} ${l}`);if(x.length)parts.push(x.join(', '));
   if(n('fga'))parts.push(`${n('fgm')}/${n('fga')} FG`);if(n('xpm'))parts.push(`${n('xpm')} XP`);
   return parts.join(' \u00b7 ');
 }
@@ -1419,7 +1423,7 @@ function recapHtml(wk){
     for(const sc of sel){
       const mine=lines.filter(l=>creditSchools(l.p).includes(sc));
       const sum=k=>mine.reduce((a,l)=>a+(l.w[k]||0),0);
-      const tds=sum('ptd')+sum('rtd')+sum('rectd')+sum('dtd');
+      const tds=sum('ptd')+sum('rtd')+sum('rectd')+sum('dtd')+sum('sttd')+sum('frtd');
       // totals list only what happened
       const parts=[[sum('py'),`${sum('py').toLocaleString()} pass yds`],[sum('ry'),`${sum('ry').toLocaleString()} rush yds`],[sum('recy'),`${sum('recy').toLocaleString()} rec yds`],
         [tds,`${tds} TD${tds===1?'':'s'}`],[sum('sk'),`${r1(sum('sk'))} sack${r1(sum('sk'))===1?'':'s'}`],[sum('dint'),`${sum('dint')} INT${sum('dint')===1?'':'s'}`]].filter(x=>x[0]).map(x=>x[1]);

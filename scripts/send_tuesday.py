@@ -99,12 +99,13 @@ def full_line(w, sn):
         d.append(s(n("sk"), "sack"))
     if n("dint"):
         d.append(f"{n('dint')} INT")
-    if n("dtd"):
-        d.append(f"{n('dtd')} def TD")
     if n("pd"):
         d.append(f"{n('pd')} PD")
     if d:
         parts.append(", ".join(d))
+    x = [f"{n(k)} {lbl}" for k, lbl in (("dtd", "def TD"), ("sttd", "return TD"), ("frtd", "fumble rec TD")) if n(k)]
+    if x:
+        parts.append(", ".join(x))
     if n("fga"):
         parts.append(f"{n('fgm')}/{n('fga')} FG")
     if n("xpm"):
@@ -176,8 +177,8 @@ class Week:
         rows = [(pid, p, self.lines[pid][self.week]) for pid, p in mine
                 if self.week in self.lines.get(pid, {})]
         col = (self.colors.get("school", {}).get(sc) or ["#1546b8"])[0]
-        sums = {k: sum(r[2].get(k, 0) for r in rows) for k in ("py", "ry", "recy", "ptd", "rtd", "rectd", "dtd", "sk", "dint")}
-        tds = sums["ptd"] + sums["rtd"] + sums["rectd"] + sums["dtd"]
+        sums = {k: sum(r[2].get(k, 0) for r in rows) for k in ("py", "ry", "recy", "ptd", "rtd", "rectd", "dtd", "sttd", "frtd", "sk", "dint")}
+        tds = sums["ptd"] + sums["rtd"] + sums["rectd"] + sums["dtd"] + sums["sttd"] + sums["frtd"]
         parts = [(sums["py"], f"{sums['py']:,} pass yds"), (sums["ry"], f"{sums['ry']:,} rush yds"),
                  (sums["recy"], f"{sums['recy']:,} rec yds"), (tds, f"{tds} TD{'s' if tds != 1 else ''}"),
                  (sums["sk"], f"{fmt(sums['sk'])} sack{'s' if sums['sk'] != 1 else ''}"),

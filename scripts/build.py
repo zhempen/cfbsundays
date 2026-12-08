@@ -139,7 +139,7 @@ def espn_box(eid):
                 elif name == "interceptions":
                     line.update(dint=_num(v.get("interceptions")), dtd=_num(v.get("interceptionTouchdowns")))
                 elif name in ("kickReturns", "puntReturns"):
-                    line["_rettd"] = line.get("_rettd", 0) + _num(v.get(name[:-1] + "Touchdowns"))
+                    line["sttd"] = line.get("sttd", 0) + _num(v.get(name[:-1] + "Touchdowns"))
                 elif name == "kicking":
                     fg = (v.get("fieldGoalsMade/fieldGoalAttempts", "0/0") + "/0").split("/")
                     xp = (v.get("extraPointsMade/extraPointAttempts", "0/0") + "/0").split("/")
@@ -147,8 +147,8 @@ def espn_box(eid):
     for team, line in out.values():
         g = line.get
         fs = (g("py", 0) * 0.04 + g("ptd", 0) * 4 - g("int", 0) * 2 + g("ry", 0) * 0.1 + g("rtd", 0) * 6
-              + g("recy", 0) * 0.1 + g("rectd", 0) * 6 + g("_rettd", 0) * 6 - g("_fl", 0) * 2)
-        line.pop("_fl", None); line.pop("_rettd", None)
+              + g("recy", 0) * 0.1 + g("rectd", 0) * 6 + g("sttd", 0) * 6 - g("_fl", 0) * 2)
+        line.pop("_fl", None)
         if fs:
             line["fs"] = round(fs, 2)
         if fs or g("rec"):
@@ -488,6 +488,7 @@ def main(yr=SEASON, archive=False):
         "receptions": "rec", "targets": "tgt",
         "def_tackles_solo": "tk", "def_tackle_assists": "ast", "def_sacks": "sk",
         "def_interceptions": "dint", "def_pass_defended": "pd", "def_tds": "dtd",
+        "special_teams_tds": "sttd", "fumble_recovery_tds": "frtd",
         "fg_made": "fgm", "fg_att": "fga", "pat_made": "xpm",
         "fantasy_points_ppr": "fp", "fantasy_points": "fs",
     }
@@ -949,10 +950,11 @@ def stat_line(pos, s):
             parts.append(q(g("sk"), "sack", "sacks"))
         if g("dint"):
             parts.append(f"{n(g('dint'))} INT")
-        if g("dtd"):
-            parts.append(f"{n(g('dtd'))} defensive TD")
         if g("pd") and not g("dint"):
             parts.append(q(g("pd"), "pass defended", "passes defended"))
+    for k, label in (("dtd", "defensive TD"), ("sttd", "return TD"), ("frtd", "fumble recovery TD")):
+        if g(k):
+            parts.append(f"{n(g(k))} {label}")
     return ", ".join(parts)
 
 def player_detail(pid, p, row, st, starters, depth):
